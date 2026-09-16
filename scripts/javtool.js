@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JavTool - MaiJZ
 // @namespace    https://github.com/maijz128
-// @version      26.07.12
+// @version      26.08.19
 // @description  描述
 // @author       MaiJZ
 // @match        *://www.jav321.com/video/*
@@ -195,6 +195,13 @@ function JavBus() {
         });
     };
 
+    let btnToSearchEYNY = function() {
+        const avid = document.querySelector('#avid > a').innerText;
+        const url = 'https://www.google.com.hk/search?q=' + avid + '+eyny';
+        window.open(url, '_blank');
+    };
+
+
     var inter = setInterval(function(){
 
         var panel = document.querySelector('#video_info');
@@ -203,6 +210,18 @@ function JavBus() {
         }else {
             return;
         }
+
+
+        var btnSearchEYNY = document.createElement('button');
+        btnSearchEYNY.setAttribute('class', 'button');
+        // btn.setAttribute('href', '#');
+        btnSearchEYNY.innerText = 'Search EYNY';
+        btnSearchEYNY.addEventListener('click', function(){
+            btnToSearchEYNY();
+        });
+        panel.appendChild(btnSearchEYNY);
+        
+
         // Add Button for download
         console.log('Add Button for download');
     
@@ -213,7 +232,6 @@ function JavBus() {
         btn.addEventListener('click', function(){
             btnToDownload();
         });
-    
         panel.appendChild(btn);
 
         var btnSample= document.createElement('button');
@@ -223,8 +241,8 @@ function JavBus() {
         btnSample.addEventListener('click', function(){
             btnToDownloadSample();
         });
-    
         panel.appendChild(btnSample);
+
 
     }, 500);
 
