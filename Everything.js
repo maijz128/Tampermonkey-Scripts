@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MaiJZ-Everything（本地文件查找）
 // @namespace    https://github.com/maijz128
-// @version      26.03.12
+// @version      26.09.17
 // @description  描述
 // @author       MaiJZ
 // @match        *://steamcommunity.com/sharedfiles/filedetails/*
@@ -1293,7 +1293,7 @@ function EHentai(){
 function WNACG(){
     EverythingHttpRequest_LOG = false;
     var cssName = "Model_ExistsLocal_GreenColor";
-    var css = `.${cssName}, .${cssName} span, .${cssName} div { color: green !important; }`;
+    var css = `.${cssName}, .${cssName} span, .${cssName} p, .${cssName} div { color: green !important; }`;
     Mjztool.addStyle(css);
 
     var href = window.location.href;
@@ -1325,23 +1325,20 @@ function WNACG(){
     };
 
     if (Mjztool.matchURL('/photos-index-aid-')) {
-
         var headerTitle = jQuery("h2");
         funcTitleEl(href, headerTitle);
-
-    }else {
-        setTimeout(() => {
-            var selector =  "a";
-            jQuery(selector).each(function(){
-                var thisElem = jQuery(this);
-                var ahref = thisElem.attr('href');
-                if (ahref.indexOf('.html')  > -1) {
-                    funcTitleEl(ahref, thisElem);
-                }
-            });  
-        }, 1000);
-        
     }
+    
+    setTimeout(() => {
+        var selector =  "a";
+        jQuery(selector).each(function(){
+            var thisElem = jQuery(this);
+            var ahref = thisElem.attr('href');
+            if (ahref && ahref.indexOf('.html')  > -1) {
+                funcTitleEl(ahref, thisElem);
+            }
+        });  
+    }, 1000);
 }
 
 

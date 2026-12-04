@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         OKX 跟单助手 - 独立通知开关 + 独立测试
 // @namespace    http://tampermonkey.net/
-// @version      1.9.0
-// @description  监控新记录，自动切换仓位/记录标签，按账户ID保存最新记录，桌面(UserscriptNotifier)/邮件独立开关
+// @version      1.9.1
+// @description  监控新记录，自动切换仓位/记录标签，按账户ID保存最新记录，桌面(UserscriptNotifier)/邮件独立开关，复制仓位品种头像到记录页
 // @author       YourName
 // @match        https://www.okx.com/zh-hans/copy-trading/account/*
 // @icon         https://www.okx.com/favicon.ico
@@ -36,6 +36,7 @@
         showTime: true,
         showPositionCount: true,
         showLatestRecord: true,
+        showInstrumentIcon: true,   // 新增：是否把仓位页品种头像复制到记录页
         saveLatestRecord: true,
         monitorRecords: true,
 
@@ -95,6 +96,12 @@
             time:      '[class^="time-"], [class*=" time-"]',
             instInfo:  '[class^="instInfo-"], [class*=" instInfo-"]',
             socialTag: '.social-tag, [class*="social-tag"]',
+            // 新增：仓位页品种头像相关
+            positionCard: '[class^="positionCard-"], [class*=" positionCard-"]',
+            ccyImgBox:    '[class^="ccyImgBox-"], [class*=" ccyImgBox-"]',
+            instName:     '[class^="instName-"], [class*=" instName-"]',
+            // 新增：记录页「品种名+杠杆」容器
+            pairLeverage: '[class^="pairLeverage-"], [class*=" pairLeverage-"]',
         }
     };
 
@@ -305,6 +312,16 @@
     // ============================================================
     const styleRecord = `
         .okx-helper-record-item { font-size: ${CONFIG.recordStyle.fontSize}px !important; transition: all 0.2s ease; }
+        .okx-helper-inst-icon {
+            width: 20px !important;
+            height: 20px !important;
+            border-radius: 50% !important;
+            margin-right: 6px !important;
+            vertical-align: middle !important;
+            flex-shrink: 0 !important;
+            object-fit: cover !important;
+            display: inline-block !important;
+        }
         .okx-helper-recent-record {
             background-color: ${CONFIG.recordStyle.highlight.backgroundColor} !important;
             border-left: ${CONFIG.recordStyle.highlight.borderLeft} !important;
@@ -499,6 +516,10 @@
             this._dragCleanup     = null;
             this._historyRestore  = null;
 
+            // 品种图标缓存：{ 品种代码: 头像URL }
+            this._instIconCache = {};
+            this._lastIconExtractAt = 0;
+
             this.interval = Utils.getStoredInterval();
             this.emailEnabled = Utils.getStoredEmailEnabled();
             this.desktopEnabled = Utils.getStoredDesktopEnabled();
@@ -580,7 +601,7 @@
                 <div class="panel-header">
                     <div class="panel-title">
                         <span class="status-dot" id="helper-status-dot"></span>
-                        跟单助手 <span class="badge">v1.9.0</span>
+                        跟单助手 <span class="badge">v1.9.1</span>
                     </div>
                     <button class="panel-close" id="helper-panel-close" title="Alt+H 显隐">✕</button>
                 </div>
@@ -821,7 +842,107 @@
                 if (CONFIG.recordStyle.enableHighlight) items[0].classList.add('okx-helper-recent-record');
             }
 
+            // 新增：先尝试从当前 DOM 刷新图标缓存，再应用到记录页
+            this.extractInstrumentIcons();
+            this.applyRecordIcons();
+
             this.updateLatestRecord();
+        }
+
+        // ---------- 品种头像复制（仓位 → 记录） ----------
+        /**
+         * 从文本中提取品种代码，例如：
+         *   "SNDKUSDT 永续"      -> "SNDKUSDT"
+         *   "SNDKUSDT 20x"       -> "SNDKUSDT"
+         *   "SNDK-USDT-SWAP"     -> "SNDKUSDT"
+         *   "BTCUSDT永续"        -> "BTCUSDT"
+         */
+        _extractInstCode(text) {
+            if (!text) return '';
+            const upper = String(text).toUpperCase();
+            // 优先：连续字母数字 + 计价币（lazy，避免吃掉后面的杠杆数字）
+            let m = upper.match(/([A-Z0-9]{2,}?(?:USDT|USDC|USD))/);
+            if (m) return m[1];
+            // 其次：XXX-USDT / XXX/USDT
+            m = upper.match(/([A-Z0-9]{2,})[-\/](USDT|USDC|USD)/);
+            if (m) return m[1] + m[2];
+            // 兜底：第一个连续字母数字串
+            m = upper.match(/[A-Z0-9]{2,}/);
+            return m ? m[0] : '';
+        }
+
+        /**
+         * 从「仓位」页面收集 { 品种代码: 头像URL }，合并进缓存。
+         * 带 200ms 节流，避免 MutationObserver 高频调用时反复遍历。
+         */
+        extractInstrumentIcons() {
+            if (!this._instIconCache) this._instIconCache = {};
+            const now = Date.now();
+            if (this._lastIconExtractAt && now - this._lastIconExtractAt < 200) {
+                return this._instIconCache;
+            }
+            this._lastIconExtractAt = now;
+
+            const cards = document.querySelectorAll(CONFIG.selectors.positionCard);
+            cards.forEach(card => {
+                const nameEl = card.querySelector(CONFIG.selectors.instName);
+                const boxEl  = card.querySelector(CONFIG.selectors.ccyImgBox);
+                const imgEl  = boxEl ? boxEl.querySelector('img') : null;
+                if (!nameEl || !imgEl) return;
+
+                const code = this._extractInstCode(nameEl.textContent);
+                const src  = imgEl.currentSrc || imgEl.src;
+                if (code && src) this._instIconCache[code] = src;
+            });
+
+            if (CONFIG.debug && cards.length) {
+                Utils.log('品种图标缓存更新，共', Object.keys(this._instIconCache).length, '个');
+            }
+            return this._instIconCache;
+        }
+
+        /**
+         * 把缓存中的品种头像插入到记录页每个 pairLeverage- 元素的前面。
+         * 以「前一个兄弟节点」作为定位方式，重复调用会自动更新/去重。
+         */
+        applyRecordIcons() {
+            if (!CONFIG.showInstrumentIcon) return;
+            if (!this._instIconCache) this._instIconCache = {};
+            if (!Object.keys(this._instIconCache).length) return;
+
+            const pairs = document.querySelectorAll(CONFIG.selectors.pairLeverage);
+            if (!pairs.length) return;
+
+            pairs.forEach(pair => {
+                const code = this._extractInstCode(pair.textContent || '');
+                const src  = code ? this._instIconCache[code] : null;
+
+                // 已插入的图标必定是 pairLeverage 的前一个元素兄弟
+                let icon = pair.previousElementSibling;
+                if (!(icon && icon.classList && icon.classList.contains('okx-helper-inst-icon'))) {
+                    icon = null;
+                }
+
+                if (src) {
+                    if (icon) {
+                        if (icon.getAttribute('src') !== src) icon.setAttribute('src', src);
+                        if (icon.dataset.code !== code)     icon.dataset.code = code;
+                        icon.alt = code;
+                    } else if (pair.parentNode) {
+                        const img = document.createElement('img');
+                        img.className = 'okx-helper-inst-icon';
+                        img.src = src;
+                        img.alt = code;
+                        img.dataset.code = code;
+                        img.loading = 'lazy';
+                        img.addEventListener('error', () => { img.style.display = 'none'; });
+                        pair.parentNode.insertBefore(img, pair);
+                    }
+                } else if (icon && code) {
+                    // 当前文本能提取品种代码，但缓存里没有对应头像：移除旧图标避免显示错误品种
+                    icon.remove();
+                }
+            });
         }
 
         // ---------- 最新记录（按账户ID保存到本地） ----------
@@ -1107,6 +1228,9 @@
                     Utils.log('legacy: 已点击「仓位」Tab');
                     await this.waitForTabVisible('position', 1500);
                     await Utils.sleep(CONFIG.refreshBehavior.positionHoldSeconds * 1000);
+                    // 新增：仓位 Tab 可见时强制刷新一次品种图标缓存
+                    this._lastIconExtractAt = 0;
+                    this.extractInstrumentIcons();
                 } else {
                     Utils.warn('legacy: 未找到「仓位」Tab，直接切记录');
                 }
@@ -1358,6 +1482,7 @@
                 time: Utils.formatTime(new Date()),
                 positions: this.tabInfo.position,
                 recordCount: this.lastRecords ? this.lastRecords.length : 0,
+                iconCount: Object.keys(this._instIconCache || {}).length,
                 interval: this.interval,
                 desktop: this.desktopEnabled ? '已开启' : '已关闭',
                 notifierReady: Notifier.isReady() ? '就绪' : '未加载',
@@ -1371,6 +1496,7 @@
 ⏱ ${info.time}
 📈 仓位: ${info.positions}
 📋 记录数: ${info.recordCount}
+🖼 图标缓存: ${info.iconCount}
 ⏱ 间隔: ${info.interval}s
 🖥 当前 Tab: ${info.currentTab}
 🔔 桌面: ${info.desktop} (通知库: ${info.notifierReady})
@@ -1452,6 +1578,9 @@
                     this._prevAccountId = this.accountId;   // 用于防止串号保存
                     this._domSnapshotAtSwitch = this.getLatestRecordText(); // 切换前 DOM 里的记录文本
                     this.accountId = newId;
+                    // 账户切换，清空图标缓存（不同账户持仓不同）
+                    this._instIconCache = {};
+                    this._lastIconExtractAt = 0;
                     const el = document.getElementById('helper-account-display');
                     if (el) el.textContent = newId.slice(0, 8) + '...' + newId.slice(-4);
                     this.showToast('🔄 账户已切换: ' + newId);
@@ -1523,14 +1652,23 @@
     }
 
     window.__OKXHelper = {
-        version: '1.9.0',
+        version: '1.9.1',
         init: () => { window.__okxHelperInstance?.destroy(); window.__okxHelperInstance = new OKXHelper(); return window.__okxHelperInstance; },
         get: () => window.__okxHelperInstance,
         notifier: Notifier,
         // 读取/清除当前账户保存的最新记录
         getSavedRecord: (accountId) => Utils.getSavedLatestRecord(accountId || Utils.getAccountIdFromUrl()),
         clearSavedRecord: (accountId) => Utils.clearSavedLatestRecord(accountId || Utils.getAccountIdFromUrl()),
+        // 手动触发一次图标刷新（调试用）
+        refreshIcons: () => {
+            const inst = window.__okxHelperInstance;
+            if (!inst) return null;
+            inst._lastIconExtractAt = 0;
+            inst.extractInstrumentIcons();
+            inst.applyRecordIcons();
+            return inst._instIconCache;
+        },
     };
 
-    Utils.log('OKX 跟单助手 v1.9.0 已加载 (自动切换仓位/记录标签)');
+    Utils.log('OKX 跟单助手 v1.9.1 已加载 (自动切换仓位/记录标签 + 品种头像复制)');
 })();

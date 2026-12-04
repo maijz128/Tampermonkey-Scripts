@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MaiJZ - StripChat
 // @namespace    https://github.com/maijz128
-// @version      26.06.14
+// @version      26.10.10
 // @description  描述
 // @author       MaiJZ
 // @match        *://*.stripchat.com/*
@@ -429,16 +429,26 @@ class MyStripChat {
         }, 5000);
         
         // 桌面模式
-        const isDesktop = isMobile() == false;
-        if (isDesktop) {
+        if (isDesktop()) {
+            console.log('Desktop mode');
+
             // 显示国家时间
             self.ShowCountryTime();
-            // 显示直播最高画质
-            self.ShowLiveResolution();
+            // 显示直播最高画质 // 无效
+            // self.ShowLiveResolution();
+
+            // 全屏时隐藏聊天
+            self.HideChatInFullscreen();
+
 
             // 最爱的主播（开播提醒）
             setInterval(function () {
-                const notFullscreen = self.IsPlayerFullscreen() == false;
+                const isFullscreen = self.IsPlayerFullscreen();
+                const notFullscreen = isFullscreen == false;
+
+                if (isFullscreen) {
+                }
+
                 if (notFullscreen){
                     self.RecordFavorite();
                     self.ShowFavoriteForNotification();
@@ -453,8 +463,14 @@ class MyStripChat {
     AddCss(){
         var css = '';
 
-        // 每行 item 数量，默认 5 -> 4
-        css += '@media screen and (min-width: 1024px) and (max-width: 1365px) { .ModelListPrimitives__containerRoot\\#o9 { --columns-count: 4 !important; } }';
+        // ModelList 每行 item 数量，默认 5 -> 4
+        css += '@media screen and (min-width: 1024px) and (max-width: 1365px) {';
+        css += '.ModelListPrimitives__containerRoot\\#o9 { --columns-count: 4 !important; } }';
+        // ModelList 每行 item 数量，默认 6 -> 5
+        css += '@media screen and (min-width: 1366px) and (max-width: 1599px) {';
+        css += '.ModelListPrimitives__containerRoot\\#o9 { --columns-count: 5 !important; } }';
+
+
 
         // 水印，隐藏
         css += '.watermark { display: none !important; }';
@@ -586,6 +602,7 @@ class MyStripChat {
         }, 3000);
 
     }
+
 
 
     // 判断是否为直播页面
@@ -851,190 +868,230 @@ setModelIsRecording(modelListItem, modelId, isRecording) {
 
 //-------------------------------------------------------------------------
 
- CopyModelNameButton(){
-    // var modelName = document.querySelector('.user-levels-header-menu a.user-menu-avatar-wrapper').innerText;
-    // navigator.clipboard.writeText(modelName);
+    CopyModelNameButton(){
+        // var modelName = document.querySelector('.user-levels-header-menu a.user-menu-avatar-wrapper').innerText;
+        // navigator.clipboard.writeText(modelName);
 
-    // 是否直播页面
-    if (this.IsLivePage() == false) return;
-
-
-    var css = '';
-    css += '@media (min-width: 800px) {';
-    css += '.btn-copy-id-TopLeft  { display: none; }';
-    css += '} ';
-    css += '.btn-copy-id-TopLeft {';
-    css += '    position: absolute;';
-    css += '    top: 4px;';
-    css += '    left: 4px;';
-    css += '    background: rgba(0, 0, 0, 0.3);';
-    css += '    color: #fff;';
-    css += '    font-size: 16px;';
-    css += '    text-align: center;';
-    css += '    line-height: 32px;';
-    css += '    cursor: pointer;';
-    css += '    z-index: 9999;';
-    css += '} ';
-    addStyle(css);
-
-    // 主播ID
-    const modelIdName0 = window.location.pathname.split('/')[1];
-
-    // add copy id button top left
-    var btn = document.createElement('button');
-    btn.className = 'btn-copy-id-TopLeft';
-    btn.innerHTML = modelIdName0;
-    btn.onclick = function(){
-        const modelIdName1 = window.location.pathname.split('/')[1];
-        this.innerHTML = modelIdName1;
-        GM_setClipboard(modelIdName1);
-    };
-    body.appendChild(btn);
-
-
-    // add copy id button to favorite control
-    const inter = setInterval(function(){
-        const favControl = document.querySelector('.favorite-control'); 
-        if (favControl != null){
-            var btn = document.createElement('button');
-            btn.innerHTML = '复制ID';
-            btn.onclick = function(){
-                // 主播ID
-                const modelIdName2 = window.location.pathname.split('/')[1];
-                GM_setClipboard(modelIdName2);
-                // alert('复制成功:' + modelIdName);
-            };
-            favControl.appendChild(btn);
-            clearInterval(inter);
-        }
-    }, 500);
-
-    
-
-}
-
-
- ShowCountryTime(){
-    const self = this;
-    var css = ``;
-    css += '.tags-inline-badges-container .btn-tags-inline-badge .country-flag { color:brown; text-shadow: 0 0 black; background-position-x: left; padding-left: 2.5em;} ';
-    addStyle(css);
-
-    setInterval(function(){
-        // 判断标签是否为当前活跃状态
-        if (document.visibilityState !== "visible") return; // 如果标签页不可见，则不执行下面的代码
         // 是否直播页面
-        if (self.IsLivePage() == false) return;
-        document.querySelectorAll('.tags-inline-badges-container .btn-tags-inline-badge .country-flag').forEach(function(el){
-            var countryName = el.parentElement.getAttribute('aria-label');
+        if (this.IsLivePage() == false) return;
 
-            var flagUrl = el.style.backgroundImage;
-            // 第一步：分割“images/”，取后半部分字符串（即“co.svg”）
-            const afterImages = flagUrl.split("images/")[1]; 
-            // 第二步：分割“.svg”，取前半部分字符串（即“co”）
-            const countryCode = afterImages.split(".svg")[0]; 
-    
-            // console.log(countryCode); // 输出结果：co
-            // console.log(flagUrl);
 
-            if (countryCode != undefined){
-                var countryTime = getSimpleTimeByCountryCode(countryCode.toUpperCase()); // 获取国家时间
-                el.innerHTML = countryName + '\n' + countryTime;
+        var css = '';
+        css += '@media (min-width: 800px) {';
+        css += '.btn-copy-id-TopLeft  { display: none; }';
+        css += '} ';
+        css += '.btn-copy-id-TopLeft {';
+        css += '    position: absolute;';
+        css += '    top: 4px;';
+        css += '    left: 4px;';
+        css += '    background: rgba(0, 0, 0, 0.3);';
+        css += '    color: #fff;';
+        css += '    font-size: 16px;';
+        css += '    text-align: center;';
+        css += '    line-height: 32px;';
+        css += '    cursor: pointer;';
+        css += '    z-index: 9999;';
+        css += '} ';
+        addStyle(css);
+
+        // 主播ID
+        const modelIdName0 = window.location.pathname.split('/')[1];
+
+        // add copy id button top left
+        var btn = document.createElement('button');
+        btn.className = 'btn-copy-id-TopLeft';
+        btn.innerHTML = modelIdName0;
+        btn.onclick = function(){
+            const modelIdName1 = window.location.pathname.split('/')[1];
+            this.innerHTML = modelIdName1;
+            GM_setClipboard(modelIdName1);
+        };
+        body.appendChild(btn);
+
+
+        // add copy id button to favorite control
+        const inter = setInterval(function(){
+            const favControl = document.querySelector('.favorite-control'); 
+            if (favControl != null){
+                var btn = document.createElement('button');
+                btn.innerHTML = '复制ID';
+                btn.onclick = function(){
+                    // 主播ID
+                    const modelIdName2 = window.location.pathname.split('/')[1];
+                    GM_setClipboard(modelIdName2);
+                    // alert('复制成功:' + modelIdName);
+                };
+                favControl.appendChild(btn);
+                clearInterval(inter);
             }
-        });
+        }, 500);
 
-    }, 10000);
+        
 
-}
-
-
- SaveFirstFrame(){
-    // 是否直播页面
-    if (this.IsLivePage() == false) return;
-    // 是否为当前活跃状态
-    // if (document.visibilityState !== "visible") return; // 如果标签页不可见，则不执行下面的代码
-    // 获取当前时间
-    var now = new Date();
-    var year = now.getFullYear();
-    var month = now.getMonth() + 1;
-    var day = now.getDate();
-    var hour = now.getHours();
-    var minute = now.getMinutes();
-    var second = now.getSeconds();
-}
-
-
-
-// 提示直播的画质
- ShowLiveResolution() {
-    const self = this;
-    // 是否直播页面
-    if (self.IsLivePage() == false) return;
-
-    const inter = setInterval(function() {
-        // 是否为当前活跃状态
-        if (document.visibilityState !== "visible") return; // 如果标签页不可见，则不执行下面的代码
-        const btnPlayerRes = document.querySelector('.btn.player-resolution');
-
-        if (btnPlayerRes != null) {
-            btnPlayerRes.addEventListener('click', function() {
-                setTimeout(function() {
-                    const liveName = document.title.split('|')[0];
-                    // 设置标签页的标题 最高画质：
-                    const res = liveName + ' | ' + self.getLiveResolution();
-                    console.log(res);
-                    document.title = res;
-                }, 500);
-            });
-            clearInterval(inter);
-        }
-    }, 1000);
-
-}
-
- getLiveResolution() {
-    
-    // var maxRes = document.querySelector('.player-resolution-tooltip__resolutions');
-    var maxRes = document.querySelector('.player-resolution-tooltip__resolutions > div:nth-child(2)');
-    return maxRes.getAttribute('data-resolution');
-
-    {
-
-        /*
-    setInterval(function(){
-        // 判断标签是否为当前活跃状态
-        if (document.visibilityState !== "visible") return; // 如果标签页不可见，则不执行下面的代码
-        var video = document.querySelector('.video-player');
-        var videoWidth = video.offsetWidth; // 获取视频宽度
-        var videoHeight = video.offsetHeight; // 获取视频高度
-        var videoRatio = videoWidth / videoHeight; // 计算视频宽高比
-        var resolution = "";
-        if (videoRatio > 1.7) {
-            
-            resolution = "1080p"; // 如果宽高比大于1.7，则认为是1080p
-        }
-        else if (videoRatio > 1.3) {
-
-            resolution = "720p"; // 如果宽高比大于1.3，则认为是720p
-        }
-        else if (videoRatio > 1) {
-
-            resolution = "480p"; // 如果宽高比大于1，则认为是480p
-        }
-        else {
-
-            resolution = "360p"; // 否则认为是360p
-
-        }
-        var el = document.querySelector('.resolution');
-        el.innerHTML = resolution;
-    }, 1000);
-
-    */
     }
-}
+
+
+    ShowCountryTime(){
+        const self = this;
+        var css = ``;
+        css += '.tags-inline-badges-container .btn-tags-inline-badge .country-flag { color:brown; text-shadow: 0 0 black; background-position-x: left; padding-left: 2.5em;} ';
+        addStyle(css);
+
+        setInterval(function(){
+            // 判断标签是否为当前活跃状态
+            if (document.visibilityState !== "visible") return; // 如果标签页不可见，则不执行下面的代码
+            // 是否直播页面
+            if (self.IsLivePage() == false) return;
+            document.querySelectorAll('.tags-inline-badges-container .btn-tags-inline-badge .country-flag').forEach(function(el){
+                var countryName = el.parentElement.getAttribute('aria-label');
+
+                var flagUrl = el.style.backgroundImage;
+                // 第一步：分割“images/”，取后半部分字符串（即“co.svg”）
+                const afterImages = flagUrl.split("images/")[1]; 
+                // 第二步：分割“.svg”，取前半部分字符串（即“co”）
+                const countryCode = afterImages.split(".svg")[0]; 
+        
+                // console.log(countryCode); // 输出结果：co
+                // console.log(flagUrl);
+
+                if (countryCode != undefined){
+                    var countryTime = getSimpleTimeByCountryCode(countryCode.toUpperCase()); // 获取国家时间
+                    el.innerHTML = countryName + '\n' + countryTime;
+                }
+            });
+
+        }, 10000);
+
+    }
+
+
+    SaveFirstFrame(){
+        // 是否直播页面
+        if (this.IsLivePage() == false) return;
+        // 是否为当前活跃状态
+        // if (document.visibilityState !== "visible") return; // 如果标签页不可见，则不执行下面的代码
+        // 获取当前时间
+        var now = new Date();
+        var year = now.getFullYear();
+        var month = now.getMonth() + 1;
+        var day = now.getDate();
+        var hour = now.getHours();
+        var minute = now.getMinutes();
+        var second = now.getSeconds();
+    }
+
+
+
+    // 提示直播的画质
+    ShowLiveResolution() {
+        const self = this;
+        
+
+        const inter = setInterval(function() {
+            // 是否为当前活跃状态
+            if (document.visibilityState !== "visible") return; // 如果标签页不可见，则不执行下面的代码
+
+            // 是否直播页面
+            if (self.IsLivePage() == false) return;
+
+            const btnPlayerRes = document.querySelector('.btn.player-resolution');
+
+            if (btnPlayerRes != null) {
+                btnPlayerRes.addEventListener('click', function() {
+                    setTimeout(function() {
+                        const liveName = document.title.split('|')[0];
+                        // 设置标签页的标题 最高画质：
+                        const res = liveName + ' | ' + self.getLiveResolution();
+                        console.log(res);
+                        document.title = res;
+                    }, 500);
+                });
+                clearInterval(inter);
+            }
+        }, 1000);
+
+    }
+
+    getLiveResolution() {
+        
+        // var maxRes = document.querySelector('.player-resolution-tooltip__resolutions');
+        var maxRes = document.querySelector('.player-resolution-tooltip__resolutions > div:nth-child(2)');
+        return maxRes.getAttribute('data-resolution');
+
+        {
+
+            /*
+        setInterval(function(){
+            // 判断标签是否为当前活跃状态
+            if (document.visibilityState !== "visible") return; // 如果标签页不可见，则不执行下面的代码
+            var video = document.querySelector('.video-player');
+            var videoWidth = video.offsetWidth; // 获取视频宽度
+            var videoHeight = video.offsetHeight; // 获取视频高度
+            var videoRatio = videoWidth / videoHeight; // 计算视频宽高比
+            var resolution = "";
+            if (videoRatio > 1.7) {
+                
+                resolution = "1080p"; // 如果宽高比大于1.7，则认为是1080p
+            }
+            else if (videoRatio > 1.3) {
+
+                resolution = "720p"; // 如果宽高比大于1.3，则认为是720p
+            }
+            else if (videoRatio > 1) {
+
+                resolution = "480p"; // 如果宽高比大于1，则认为是480p
+            }
+            else {
+
+                resolution = "360p"; // 否则认为是360p
+
+            }
+            var el = document.querySelector('.resolution');
+            el.innerHTML = resolution;
+        }, 1000);
+
+        */
+        }
+    }
+
+
+    HideChatInFullscreen(){
+        const self = this;
+
+        console.log('HideChatInFullscreen...');
+
+        const inter = setInterval(function() {
+            // 是否为当前活跃状态
+            if (document.visibilityState !== "visible") return; // 如果标签页不可见，则不执行下面的代码
+
+            // 是否直播页面
+            if (self.IsLivePage() == false) return;
+
+            if (self.IsPlayerFullscreen() == false) return; // 如果不是全屏，则不执行下面的代码
+
+            // 隐藏全屏聊天
+            var elChat = document.querySelector('.fullscreen-top-controls__top-buttons .player-chat-button');
+            if (elChat != null){
+                const cssName_Once = 'player-chat-button--once-clicked';
+                // 检查是否已经点击过
+                if (elChat.classList.contains(cssName_Once) == false){
+                    elChat.classList.add(cssName_Once);
+                    elChat.click();
+                    console.log('HideChatInFullscreen...click');
+                }
+            }
+
+
+        }, 1000);
+        
+    }
+
+
 
 }
+
+
+
 
 
 /*******************************************************************************/
@@ -1266,6 +1323,11 @@ function isMobile() {
     // 移动设备标识：Mobile、Android、iPhone、iPad、iPod、BlackBerry、Windows Phone等
     const mobileKeywords = ['mobile', 'android', 'iphone', 'ipad', 'ipod', 'blackberry', 'windows phone'];
     return mobileKeywords.some(keyword => userAgent.includes(keyword));
+}
+
+// 判断是否为桌面设备（PC）
+function isDesktop() {
+    return !isMobile();
 }
 
 
