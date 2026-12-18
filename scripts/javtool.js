@@ -160,7 +160,7 @@ function JavBus() {
     Mjztool.addStyle(css);
 
     let btnToDownload = function() {
-        const avid = document.querySelector('#avid > a').innerText;
+        const avid = window.location.pathname.split('/')[1];
         const link = window.location.href;
         const linkName = avid + '.javbus';
         downloadText(linkName, link);
@@ -196,7 +196,7 @@ function JavBus() {
     };
 
     let btnToSearchEYNY = function() {
-        const avid = document.querySelector('#avid > a').innerText;
+        const avid = window.location.pathname.split('/')[1];
         const url = 'https://www.google.com.hk/search?q=' + avid + '+eyny';
         window.open(url, '_blank');
     };
@@ -205,6 +205,7 @@ function JavBus() {
     var inter = setInterval(function(){
 
         var panel = document.querySelector('#video_info');
+        panel = panel || document.querySelector('.container .movie .info p:nth-child(1)');
         if (panel) {
             clearInterval(inter);
         }else {

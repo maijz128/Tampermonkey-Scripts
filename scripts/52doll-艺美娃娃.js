@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         52doll 图片增强 + 透明层悬停显示 + 自动回复前缀（h2o-scroll 悬浮显示）
+// @name         52doll 图片增强 + 透明层悬停显示 + 自动回复前缀 + 下载视频链接提取
 // @namespace    http://tampermonkey.net/
-// @version      3.6
-// @description  替换 zoomfile 原图，帖子居中，已访问紫色，表格特定单元格左对齐，随机回复带前缀，悬浮替换缩略图，透明层及 #h2o-scroll 悬停显示，自动跳转 forum.php
+// @version      3.7
+// @description  替换 zoomfile 原图，帖子居中，已访问紫色，表格特定单元格左对齐，随机回复带前缀，悬浮替换缩略图，透明层及 #h2o-scroll 悬停显示，自动跳转 forum.php，提取“下载视频”链接到 .avatar_list
 // @author       You
 // @match        https://bbs.52doll.com/thread-*-*-*.html
 // @match        https://bbs.52doll.com/forum.php?mod=viewthread*
@@ -57,6 +57,14 @@
         }
         #h2o-scroll:hover {
             opacity: 1 !important;
+        }
+        /* 下载视频链接文本区域 */
+        .video-links-copy-text {
+            transition: background 0.3s ease;
+        }
+        .video-links-copy-text:hover {
+            background: #eef6ff !important;
+            border-color: #99c !important;
         }
     `;
     document.head.appendChild(style);
@@ -145,12 +153,125 @@
         });
     }
 
-    // ---------- 7. 统一执行 ----------
+    // ---------- 7. 提取“下载视频”链接并显示在 .avatar_list ----------
+    // 收集页面上所有文字为“下载视频”的 a 元素的 href（去重、转绝对地址）
+    function collectDownloadVideoLinks() {
+        const links = [];
+        const seen = new Set();
+        document.querySelectorAll('a').forEach(a => {
+            // 清理空白后精确匹配“下载视频”
+            const text = (a.textContent || '').replace(/\s+/g, '');
+            if (text !== '下载视频') return;
+
+            const href = a.getAttribute('href');
+            if (!href) return;
+
+            let abs;
+            try {
+                abs = new URL(href, window.location.href).href;
+            } catch (e) {
+                abs = href;
+            }
+            if (!seen.has(abs)) {
+                seen.add(abs);
+                links.push(abs);
+            }
+        });
+        return links;
+    }
+
+    // 通用复制到剪贴板（含降级方案）
+    function copyToClipboard(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            return navigator.clipboard.writeText(text);
+        }
+        return new Promise((resolve, reject) => {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;';
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy');
+                resolve();
+            } catch (e) {
+                reject(e);
+            }
+            document.body.removeChild(ta);
+        });
+    }
+
+    function addVideoLinksToAvatarList() {
+        const links = collectDownloadVideoLinks();
+        if (links.length === 0) return;
+
+        const avatarLists = document.querySelectorAll('.avatar_list');
+        if (avatarLists.length === 0) return;
+
+        const linksStr = links.join('\n');
+
+        avatarLists.forEach(avatarList => {
+            let textEl = avatarList.querySelector('.video-links-copy-text');
+
+            if (!textEl) {
+                textEl = document.createElement('div');
+                textEl.className = 'video-links-copy-text';
+                textEl.title = '点击复制所有“下载视频”链接';
+                textEl.style.cssText = [
+                    'margin: 8px 0',
+                    'padding: 6px 8px',
+                    'background: #f8f8f8',
+                    'border: 1px dashed #bbb',
+                    'border-radius: 4px',
+                    'font-size: 12px',
+                    'line-height: 1.5',
+                    'white-space: pre-wrap',
+                    'word-break: break-all',
+                    'cursor: pointer',
+                    'color: #333',
+                    'max-height: 200px',
+                    'overflow-y: auto',
+                    'user-select: all'
+                ].join(';');
+
+                textEl.addEventListener('click', function() {
+                    const content = textEl.dataset.links || textEl.textContent;
+                    copyToClipboard(content).then(() => {
+                        textEl.style.background = '#d4f4dd';
+                        setTimeout(() => {
+                            textEl.style.background = '#f8f8f8';
+                        }, 800);
+                    }).catch(() => {});
+                });
+
+                avatarList.appendChild(textEl);
+            }
+
+            // 仅在内容变化时更新，避免 MutationObserver 死循环
+            if (textEl.dataset.links !== linksStr) {
+                textEl.dataset.links = linksStr;
+                textEl.textContent = linksStr;
+            }
+        });
+    }
+
+    // 防抖：避免 MutationObserver 频繁触发时重复收集
+    let videoLinksTimer = null;
+    function scheduleVideoLinksUpdate() {
+        if (videoLinksTimer) return;
+        videoLinksTimer = setTimeout(() => {
+            videoLinksTimer = null;
+            addVideoLinksToAvatarList();
+        }, 300);
+    }
+
+    // ---------- 8. 统一执行 ----------
     function executeAll() {
         if (isThreadPage()) {
             replaceImages();
             fillRandomReply();
             replaceDomainLinks();
+            addVideoLinksToAvatarList();
         }
     }
 
@@ -161,6 +282,7 @@
             replaceImages();
             fillRandomReply();
             replaceDomainLinks();
+            scheduleVideoLinksUpdate();
         }
     });
     observer.observe(document.body, {
@@ -173,6 +295,7 @@
             replaceImages();
             fillRandomReply();
             replaceDomainLinks();
+            addVideoLinksToAvatarList();
         }
     });
 
